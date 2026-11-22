@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.ref }} · TicketDesk{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="breadcrumb"><a href="/tickets">Tickets</a> / {{ ticket.ref }}</p>
+    <h1>{{ ticket.title }}</h1>
+    <div class="meta-row">
+      <span class="pill pill-{{ ticket.status }}">{{ status_labels[ticket.status] }}</span>
+      <span class="prio prio-{{ ticket.priority }}">{{ ticket.priority }}</span>
+      <span class="muted">Assignee: {{ ticket.assignee }}</span>
+      <span class="muted">Created {{ ticket.created_at|fmt }}</span>
+    </div>
+  </div>
+</div>
+
+<section class="grid-detail">
+  <div class="card">
+    <h2>Description</h2>
+    <p class="prose">{{ ticket.description or 'No description provided.' }}</p>
+
+    <h2>Attachment</h2>
+    <div class="uploader"
+         data-ticket-id="{{ ticket.id }}"
+         data-max-bytes="{{ max_upload_bytes }}"
+         data-allowed="{{ allowed_extensions|join(',') }}"
+         data-poll-processing="{{ '1' if poll_processing else '0' }}">
+      <input type="file" id="attachment-input" accept="{{ allowed_extensions|join(',') }}">
+      <p class="muted">Max {{ max_upload_mb }} MB. Allowed: {{ allowed_extensions|join(', ') }}. The file is validated by an S3-triggered Lambda after upload.</p>
+      <p id="upload-status" class="upload-status" role="status"></p>
+    </div>
+
+    {% if attachments %}
+    <table class="table attachments">
+      <thead>
+        <tr><th>File</th><th>Size</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for attachment in attachments %}
+        <tr data-attachment="{{ attachment.id }}">
+          <td>{{ attachment.filename }}</td>
+          <td class="muted">{{ (attachment.size_bytes / 1024)|round(1) }} KB</td>
+          <td>
+            <span class="pill pill-att-{{ attachment.status }}">{{ attachment.status|replace('_', ' ') }}</span>
+          </td>
+          <td>
+            {% if attachment.status in ['uploaded', 'processed'] %}
+            <a class="btn btn-ghost btn-sm" href="/attachments/{{ attachment.id }}/download">Download</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No attachments yet.</p>
+    {% endif %}
+  </div>
+
+  <aside class="stack">
+    <div class="card">
+      <h2>Move status</h2>
+      {% if user.role != 'agent' %}
+      <p class="muted">Only the helpdesk can move this ticket. You will see each update in the history below.</p>
+      {% elif next_statuses %}
+      <form method="post" action="/tickets/{{ ticket.id }}/status" class="stack">
+        <label>
+          <span>Next status</span>
+          <select name="status">
+            {% for status in next_statuses %}
+            <option value="{{ status }}">{{ status_labels[status] }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Note (optional)</span>
+          <input type="text" name="note" maxlength="500" placeholder="Why is it moving?">
+        </label>
+        <button class="btn btn-primary" type="submit">Update status</button>
+      </form>
+      <p class="muted small">Workflow is one-way: Open → In Progress → Resolved → Closed.</p>
+      {% else %}
+      <p class="muted">This ticket is closed. No further transitions are allowed.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>History</h2>
+      <ul class="timeline">
+        {% for event in events %}
+        <li>
+          <span class="dot"></span>
+          <div>
+            <strong>{{ event.actor }}</strong>
+            {% if event.from %}moved to {{ event.to }} <span class="muted">(from {{ event.from }})</span>{% else %}created the ticket{% endif %}
+            {% if event.note %}<span class="muted">/ {{ event.note }}</span>{% endif %}
+            <div class="muted small">{{ event.when|fmt }}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </aside>
+</section>
+{% endblock %}

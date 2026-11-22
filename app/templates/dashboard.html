@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · TicketDesk{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">
+      {% if user.role == 'agent' %}Live queue snapshot.{% else %}Your tickets at a glance.{% endif %}
+      {{ metrics.total }} ticket{% if metrics.total != 1 %}s{% endif %} total.
+    </p>
+  </div>
+  <a class="btn btn-primary" href="/tickets/new">Create ticket</a>
+</div>
+
+<section class="kpi-grid">
+  {% for status in status_order %}
+  <a class="kpi kpi-{{ status }}" href="/tickets?status={{ status }}">
+    <span class="kpi-label">{{ status_labels[status] }}</span>
+    <span class="kpi-value">{{ metrics.counts[status] }}</span>
+  </a>
+  {% endfor %}
+  <div class="kpi kpi-neutral">
+    <span class="kpi-label">Attachments</span>
+    <span class="kpi-value">{{ metrics.attachments }}</span>
+  </div>
+  <div class="kpi kpi-neutral">
+    <span class="kpi-label">My open</span>
+    <span class="kpi-value">{{ metrics.my_open }}</span>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Created in the last 7 days</h2>
+    {% set peak = (metrics.created_series | map(attribute=1) | max) or 0 %}
+    <div class="chart" data-max="{{ peak }}">
+      {% for label, value in metrics.created_series %}
+      <div class="chart-col">
+        <div class="chart-track"><div class="chart-bar" data-value="{{ value }}"></div></div>
+        <span class="chart-value">{{ value }}</span>
+        <span class="chart-label">{{ label }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>My recent tickets</h2>
+    {% if mine %}
+    <ul class="list">
+      {% for ticket in mine %}
+      <li>
+        <a href="/tickets/{{ ticket.id }}">
+          <span class="ref">{{ ticket.ref }}</span>
+          <span class="list-title">{{ ticket.title }}</span>
+        </a>
+        <span class="pill pill-{{ ticket.status }}">{{ status_labels[ticket.status] }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">You have not created any tickets yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Recent activity</h2>
+  {% if activity %}
+  <ul class="timeline">
+    {% for item in activity %}
+    <li>
+      <span class="dot"></span>
+      <div>
+        <strong>{{ item.actor }}</strong>
+        {% if item.from %}moved {{ item.ref }} from {{ item.from }} to {{ item.to }}{% else %}created {{ item.ref }}{% endif %}
+        {% if item.note %}<span class="muted">/ {{ item.note }}</span>{% endif %}
+        <span class="muted">· {{ item.when|fmt }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No activity recorded yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

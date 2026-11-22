@@ -1,0 +1,6 @@
+TicketDesk sample attachment
+============================
+Used for demoing the presigned upload + S3-triggered Lambda validation flow.
+
+If this file shows status "processed" on the ticket page, the Lambda ran and
+tagged the object ticketdesk-status=clean.

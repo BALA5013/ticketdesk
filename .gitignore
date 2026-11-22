@@ -1,0 +1,39 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime state
+.env
+.data/
+*.db
+*.sqlite3
+logs/
+
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfplan
+terraform/crash.log
+terraform/plan.txt
+terraform/process_attachment.zip
+terraform/override.tf
+terraform/override.tf.json
+terraform/terraform.tfvars
+!terraform/terraform.tfvars.example
+
+# Secrets / credentials - never commit
+*.pem
+*.key
+*.csv
+credentials*
+secrets*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

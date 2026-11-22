@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Sign in · TicketDesk{% endblock %}
+{% block content %}
+<section class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand brand-lg">
+      <span class="brand-mark">TD</span>
+      <span>TicketDesk</span>
+    </div>
+    <p class="muted">Sign in to triage and resolve support tickets.</p>
+
+    {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+
+    <form method="post" action="/login" class="stack">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>
+        <span>Email</span>
+        <input type="email" name="email" autocomplete="username" required autofocus>
+      </label>
+      <label>
+        <span>Password</span>
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

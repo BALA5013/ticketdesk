@@ -1,0 +1,102 @@
+name: Deploy
+
+# Manual, guarded release. Requires:
+#   * the Terraform S3 backend configured in terraform/versions.tf
+#   * a GitHub OIDC role whose ARN is stored as the repository variable
+#     AWS_DEPLOY_ROLE_ARN (see README "CI/CD")
+#   * a protected GitHub Environment called "production" with required reviewers
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Terraform workspace / environment
+        type: choice
+        options: [dev, staging, prod]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - run: terraform init -input=false
+      - run: terraform plan -no-color -input=false -out=tfplan
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: terraform/tfplan
+
+  apply:
+    name: Apply and release
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: terraform
+
+      - run: terraform init -input=false
+      - run: terraform apply -input=false -auto-approve tfplan
+      - run: terraform output -json > ../tf-output.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deploy dependencies
+        working-directory: .
+        run: pip install boto3
+
+      - name: Release application over SSM
+        working-directory: .
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          outputs = json.load(open("tf-output.json"))
+          subprocess.run([
+              "python", "scripts/deploy.py",
+              "--bucket", outputs["artifacts_bucket"]["value"],
+              "--instance-id", outputs["instance_id"]["value"],
+              "--region", "${{ vars.AWS_REGION || 'ap-south-1' }}",
+          ], check=True)
+          PY

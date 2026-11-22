@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Not found · TicketDesk{% endblock %}
+{% block content %}
+<div class="empty card">
+  <h1>404</h1>
+  <p class="muted">That ticket does not exist or you no longer have access to it.</p>
+  <a class="btn btn-primary" href="/tickets">Back to tickets</a>
+</div>
+{% endblock %}

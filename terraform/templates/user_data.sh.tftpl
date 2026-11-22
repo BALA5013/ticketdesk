@@ -1,0 +1,136 @@
+#!/bin/bash
+# TicketDesk EC2 bootstrap (Amazon Linux 2023).
+# Installs Python 3.12, nginx, the CloudWatch agent and the systemd unit.
+# It deliberately does NOT copy the application code: code arrives through
+# scripts/deploy.py (SSM RunCommand), so bootstrapping and releasing are separate.
+set -euxo pipefail
+
+APP_DIR=/opt/ticketdesk
+LOG_DIR=/var/log/ticketdesk
+
+dnf install -y python3.12 python3.12-pip nginx unzip amazon-cloudwatch-agent
+
+id -u ticketdesk >/dev/null 2>&1 || useradd --system --home "$APP_DIR" --shell /sbin/nologin ticketdesk
+
+mkdir -p "$APP_DIR" "$LOG_DIR"
+chown -R ticketdesk:ticketdesk "$APP_DIR" "$LOG_DIR"
+
+python3.12 -m venv "$APP_DIR/venv"
+"$APP_DIR/venv/bin/pip" install --upgrade pip
+"$APP_DIR/venv/bin/pip" install "boto3>=1.34"
+chown -R ticketdesk:ticketdesk "$APP_DIR/venv"
+
+# ---- systemd unit -------------------------------------------------------
+cat > /etc/systemd/system/ticketdesk.service <<'UNIT'
+[Unit]
+Description=TicketDesk application (uvicorn behind nginx)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ticketdesk
+Group=ticketdesk
+WorkingDirectory=/opt/ticketdesk/app
+Environment=SSM_PREFIX=${ssm_prefix}
+Environment=AWS_REGION=${region}
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/ticketdesk/venv/bin/python /opt/ticketdesk/app/scripts/aws_bootstrap.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/var/log/ticketdesk/app.log
+StandardError=append:/var/log/ticketdesk/app.log
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/ticketdesk /var/log/ticketdesk
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# ---- nginx reverse proxy ------------------------------------------------
+cat > /etc/nginx/nginx.conf <<'NGINX'
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log notice;
+pid /run/nginx.pid;
+
+events { worker_connections 1024; }
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+    log_format    main '$remote_addr - $remote_user [$time_local] "$request" '
+                       '$status $body_bytes_sent "$http_referer" "$http_user_agent"';
+    access_log    /var/log/nginx/access.log main;
+    sendfile      on;
+    keepalive_timeout 65;
+    client_max_body_size 6m;
+
+    server {
+        listen 80 default_server;
+        server_name _;
+
+        location / {
+            proxy_pass         http://127.0.0.1:8000;
+            proxy_http_version 1.1;
+            proxy_set_header   Host $host;
+            proxy_set_header   X-Real-IP $remote_addr;
+            proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_read_timeout 60s;
+        }
+    }
+}
+NGINX
+
+# ---- CloudWatch agent: app log + nginx logs -----------------------------
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<CWCONF
+{
+  "agent": {
+    "metrics_collection_interval": 60,
+    "run_as_user": "root"
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/ticketdesk/app.log",
+            "log_group_name": "${log_group_app}",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": ${log_retention_days}
+          },
+          {
+            "file_path": "/var/log/nginx/access.log",
+            "log_group_name": "${log_group_nginx}",
+            "log_stream_name": "{instance_id}-access",
+            "retention_in_days": ${log_retention_days}
+          },
+          {
+            "file_path": "/var/log/nginx/error.log",
+            "log_group_name": "${log_group_nginx}",
+            "log_stream_name": "{instance_id}-error",
+            "retention_in_days": ${log_retention_days}
+          }
+        ]
+      }
+    },
+    "force_flush_interval": 15
+  }
+}
+CWCONF
+
+systemctl daemon-reload
+systemctl enable nginx
+systemctl restart nginx
+systemctl enable ticketdesk
+
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+
+echo "bootstrap complete for ${project}-${environment}"

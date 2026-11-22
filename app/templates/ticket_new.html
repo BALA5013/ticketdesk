@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}New ticket · TicketDesk{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>New ticket</h1>
+    <p class="muted">Tickets start in <strong>Open</strong> and move through the workflow as you work them.</p>
+  </div>
+</div>
+
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+
+<form class="card stack" method="post" action="/tickets">
+  <label>
+    <span>Title <em class="required">*</em></span>
+    <input type="text" name="title" maxlength="200" required autofocus placeholder="Short summary of the problem">
+  </label>
+  <label>
+    <span>Description</span>
+    <textarea name="description" rows="7" placeholder="What happened? Steps to reproduce, expected behaviour, impact..."></textarea>
+  </label>
+  <div class="row">
+    <label>
+      <span>Priority</span>
+      <select name="priority">
+        {% for priority in priorities %}
+        <option value="{{ priority }}" {{ 'selected' if priority == 'medium' }}>{{ priority|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span>Assignee</span>
+      <input type="text" name="assignee" maxlength="120" placeholder="Unassigned">
+    </label>
+  </div>
+  <div class="actions">
+    <a class="btn btn-ghost" href="/tickets">Cancel</a>
+    <button class="btn btn-primary" type="submit">Create ticket</button>
+  </div>
+</form>
+{% endblock %}
