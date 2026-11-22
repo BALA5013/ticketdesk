@@ -299,7 +299,7 @@ Every Lambda run logs one JSON line with `bucket`, `key`, `size`, `status`,
 
 ## 10. Contribution table
 
-| Area | Member A | Member B | Member C |
+| Area | Member A(BALAVIGNESH K) | Member B(SRINATH RAGHAV S)| Member C(ANISHKUMAR S) |
 |---|---|---|---|
 | Infrastructure & Terraform | VPC, subnets, route tables, S3 gateway endpoint, EIP | RDS instance, subnet group, parameter group, S3 bucket + CORS | Terraform variable review, output documentation |
 | IAM & security | Least-privilege roles, IMDSv2, SG-referenced ingress | Presigned URL policy, bucket policy, upload validation | Security-header and CSRF verification |
